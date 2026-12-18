@@ -1,0 +1,54 @@
+import QtQuick
+import "."
+
+// Veyra's living status orb. All motion runs on the render thread (Animators).
+Item {
+    id: orb
+    property bool active: false
+    property bool paused: false
+    property int size: 28
+    width: size; height: size
+
+    Rectangle {
+        id: halo
+        anchors.centerIn: parent
+        width: orb.size * 1.6; height: width; radius: width / 2
+        color: orb.paused ? Theme.warn : Theme.cyan
+        opacity: 0.0
+        SequentialAnimation on opacity {
+            running: orb.active
+            loops: Animation.Infinite
+            OpacityAnimator { from: 0.05; to: 0.28; duration: 900; easing.type: Easing.InOutSine }
+            OpacityAnimator { from: 0.28; to: 0.05; duration: 900; easing.type: Easing.InOutSine }
+        }
+    }
+    Rectangle {
+        anchors.fill: parent
+        radius: width / 2
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: orb.paused ? "#F59E0B" : Theme.violet }
+            GradientStop { position: 1; color: orb.paused ? "#FDE68A" : Theme.cyan }
+        }
+    }
+    Item {
+        id: spinner
+        anchors.fill: parent
+        RotationAnimator on rotation {
+            running: orb.active && !orb.paused
+            from: 0; to: 360; duration: 1400; loops: Animation.Infinite
+        }
+        Rectangle {
+            width: orb.size * 0.26; height: width; radius: width / 2
+            color: "white"
+            x: parent.width / 2 - width / 2
+            y: -height * 0.15
+        }
+    }
+    Rectangle {
+        anchors.centerIn: parent
+        width: orb.size * 0.42; height: width; radius: width / 2
+        color: Theme.bg
+        opacity: 0.85
+    }
+}

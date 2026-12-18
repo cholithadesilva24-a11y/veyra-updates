@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#151A2E"/>
+      <stop offset="1" stop-color="#070A14"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#7C5CFF"/>
+      <stop offset="0.55" stop-color="#4F8DFF"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="ptr" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#BFF3FF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.62" cy="0.38" r="0.55">
+      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#glow)"/>
+  <rect x="8.75" y="8.75" width="238.5" height="238.5" rx="55.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5"/>
+  <!-- wing arc: sweeps from lower left up and over to the right -->
+  <path d="M46 182 C 62 98, 150 48, 214 70" fill="none" stroke="url(#arc)" stroke-width="18" stroke-linecap="round"/>
+  <path d="M70 196 C 92 136, 150 104, 196 110" fill="none" stroke="url(#arc)" stroke-width="10" stroke-linecap="round" stroke-opacity="0.55"/>
+  <!-- cursor pointer -->
+  <path d="M112 92 L112 200 L138 174 L156 214 L176 205 L158 166 L194 166 Z"
+        fill="url(#ptr)" stroke="#0B1022" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="214" cy="70" r="11" fill="#22D3EE"/>
+  <circle cx="214" cy="70" r="20" fill="#22D3EE" fill-opacity="0.18"/>
+</svg>

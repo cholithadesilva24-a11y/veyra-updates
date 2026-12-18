@@ -1,0 +1,59 @@
+import QtQuick
+import QtQuick.Layouts
+import "."
+
+// Asks the user to approve a risky step. Also shown in the pill while the panel is hidden.
+Item {
+    id: sheet
+    property bool compact: false
+    property string action: ""
+    property string details: ""
+    property bool open: false
+    visible: opacity > 0
+    opacity: open ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 140 } }
+    z: 50
+
+    Connections {
+        target: app
+        function onConfirmRequested(action, details) { sheet.action = action; sheet.details = details; sheet.open = true }
+        function onConfirmClosed() { sheet.open = false }
+    }
+
+    Rectangle { anchors.fill: parent; color: "#000000"; opacity: sheet.compact ? 0 : 0.55; radius: 22
+        MouseArea { anchors.fill: parent } }
+
+    Rectangle {
+        id: box
+        width: sheet.compact ? parent.width : parent.width - 40
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: sheet.compact ? undefined : parent.verticalCenter
+        anchors.top: sheet.compact ? parent.top : undefined
+        height: col.implicitHeight + 32
+        radius: 18
+        color: Theme.surface
+        border.color: Theme.warn
+        border.width: 1
+        ColumnLayout {
+            id: col
+            anchors.fill: parent; anchors.margins: 16; spacing: 10
+            RowLayout {
+                spacing: 8
+                Image { source: "icons/shield.svg"; sourceSize: Qt.size(36, 36); Layout.preferredWidth: 18; Layout.preferredHeight: 18 }
+                Text { text: "Okay to do this?"; color: Theme.warn; font.pixelSize: 13; font.weight: Font.DemiBold }
+            }
+            Text { text: sheet.action; color: Theme.text; font.pixelSize: 14; wrapMode: Text.Wrap; Layout.fillWidth: true }
+            Text {
+                visible: sheet.details.length > 0 && !sheet.compact
+                text: sheet.details; color: Theme.textDim; font.pixelSize: 11; font.family: "Consolas, monospace"
+                wrapMode: Text.WrapAnywhere; maximumLineCount: 4; elide: Text.ElideRight; Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 8
+                Item { Layout.fillWidth: true }
+                PillButton { label: "Don't"; onClicked: app.answerConfirm(false) }
+                PillButton { label: "Allow"; primary: true; onClicked: app.answerConfirm(true) }
+            }
+        }
+    }
+}

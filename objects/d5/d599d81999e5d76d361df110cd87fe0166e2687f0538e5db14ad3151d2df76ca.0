@@ -1,0 +1,73 @@
+Veyra benchmark
+===============
+Run at 2026-12-18T09:18:51
+
+UI panel: 58.9 fps on a 60.0 Hz display, 27.5% late frames -> CHECK
+UI overlay: 58.5 fps on a 60.0 Hz display, 28.35% late frames -> CHECK
+Screen capture (synthetic): p95 2.72 ms per grab -> PASS
+Screenshot prep for the AI: 6.94 ms -> PASS
+Mouse injection: p95 67.7 us -> PASS
+Speech to text (cpu/int8): 1.231 s for 3 s of audio -> CHECK
+
+Full details:
+{
+  "when": "2026-12-18T09:18:51",
+  "system": {
+    "os": "Windows 2025Server (10.0.26100)",
+    "python": "3.12.10",
+    "cpu": "Intel64 Family 6 Model 173 Stepping 1, GenuineIntel",
+    "cores": 2,
+    "ram_gb": 8.0,
+    "gpu": {
+      "name": "unknown (nvidia-smi not found)"
+    }
+  },
+  "capture": {
+    "backend": "synthetic",
+    "monitor": "1920x1080",
+    "grab_ms_p50": 2.12,
+    "grab_ms_p95": 2.72,
+    "new_frames_per_s": 134.1,
+    "note": "Desktop Duplication only delivers frames when the screen changes, so a still desktop shows a low frame rate.",
+    "frame_grab_ms_p95": 2.79,
+    "resize_encode_ms_p50": 6.94,
+    "model_image": "1456x819"
+  },
+  "input": {
+    "backend": "win32",
+    "move_us_p50": 44.7,
+    "move_us_p95": 67.7
+  },
+  "ui": {
+    "display_refresh_hz": 60.0,
+    "graphics_api": "d3d11",
+    "overlay": {
+      "fps": 58.5,
+      "frame_ms_p50": 16.82,
+      "frame_ms_p95": 44.11,
+      "frame_ms_p99": 47.26,
+      "late_frames_pct": 28.35
+    },
+    "panel": {
+      "fps": 58.9,
+      "frame_ms_p50": 16.86,
+      "frame_ms_p95": 42.08,
+      "frame_ms_p99": 48.86,
+      "late_frames_pct": 27.5
+    }
+  },
+  "speech": {
+    "model": "auto",
+    "device": "cpu/int8",
+    "load_s": 4.65,
+    "transcribe_3s_audio_s": 1.231
+  },
+  "summary": [
+    "UI panel: 58.9 fps on a 60.0 Hz display, 27.5% late frames -> CHECK",
+    "UI overlay: 58.5 fps on a 60.0 Hz display, 28.35% late frames -> CHECK",
+    "Screen capture (synthetic): p95 2.72 ms per grab -> PASS",
+    "Screenshot prep for the AI: 6.94 ms -> PASS",
+    "Mouse injection: p95 67.7 us -> PASS",
+    "Speech to text (cpu/int8): 1.231 s for 3 s of audio -> CHECK"
+  ]
+}

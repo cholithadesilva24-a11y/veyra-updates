@@ -1,0 +1,202 @@
+import QtQuick
+import QtQuick.Shapes
+import QtQuick.Window
+import "."
+
+// Full-screen, click-through layer: ghost cursor, click ripples, annotations,
+// and a glowing edge while Veyra is in control. It is excluded from capture,
+// so the AI never sees its own drawings.
+Window {
+    id: ov
+    color: "transparent"
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+           | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
+    property bool running: app.state === "running" || app.state === "paused" || app.state === "stopping"
+    property int annCount: 0
+    visible: running || annCount > 0 || app.live
+    Component.onCompleted: app.registerWindow("overlay", ov)
+
+    // ---------- glowing edge ----------
+    Item {
+        id: edge
+        anchors.fill: parent
+        visible: (ov.running || app.live) && app.settings.show_border
+        opacity: 0.0
+        OpacityAnimator on opacity { running: edge.visible; from: 0; to: 1; duration: 300 }
+        property color c: app.state === "paused" ? Theme.warn : (ov.running ? Theme.violet : Theme.cyan)
+        Rectangle { anchors.fill: parent; color: "transparent"; border.width: 3; border.color: edge.c; opacity: 0.9 }
+        Rectangle {
+            anchors.fill: parent; anchors.margins: 3; color: "transparent"; border.width: 10
+            border.color: Qt.rgba(edge.c.r, edge.c.g, edge.c.b, 0.18)
+            SequentialAnimation on opacity {
+                running: edge.visible; loops: Animation.Infinite
+                OpacityAnimator { from: 0.4; to: 1.0; duration: 1100; easing.type: Easing.InOutSine }
+                OpacityAnimator { from: 1.0; to: 0.4; duration: 1100; easing.type: Easing.InOutSine }
+            }
+        }
+    }
+
+    // ---------- target highlight + ghost cursor ----------
+    Rectangle {
+        id: target
+        width: 46; height: 46; radius: 23
+        color: "transparent"
+        border.width: 2
+        border.color: Theme.cyan
+        visible: false
+        opacity: 0
+        x: tx - width / 2; y: ty - height / 2
+        property real tx: 0
+        property real ty: 0
+        function flash(px, py) {
+            tx = px; ty = py; visible = true
+            targetAnim.restart()
+        }
+        ParallelAnimation {
+            id: targetAnim
+            OpacityAnimator { target: target; from: 1; to: 0; duration: 700; easing.type: Easing.InQuad }
+            ScaleAnimator { target: target; from: 1.6; to: 0.8; duration: 700; easing.type: Easing.OutCubic }
+        }
+    }
+
+    Image {
+        id: ghost
+        source: "icons/pointer.svg"
+        sourceSize: Qt.size(56, 56)
+        width: 28; height: 28
+        visible: ov.running && gx >= 0
+        property real gx: -1
+        property real gy: -1
+        x: gx - 4; y: gy - 2
+        Behavior on x { SmoothedAnimation { velocity: 4000 } }
+        Behavior on y { SmoothedAnimation { velocity: 4000 } }
+    }
+
+    // ---------- typing caption ----------
+    Rectangle {
+        id: caption
+        property string text: ""
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 90
+        width: Math.min(parent.width * 0.6, capText.implicitWidth + 32)
+        height: 40; radius: 20
+        color: Qt.rgba(0.043, 0.059, 0.102, 0.92)
+        border.color: Theme.stroke
+        opacity: 0
+        visible: opacity > 0
+        Text { id: capText; anchors.centerIn: parent; width: parent.width - 32; elide: Text.ElideRight
+               text: caption.text; color: Theme.text; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter }
+        function show(t) { text = t; capFade.stop(); opacity = 1; capTimer.restart() }
+        Timer { id: capTimer; interval: 1600; onTriggered: capFade.start() }
+        OpacityAnimator on opacity { id: capFade; running: false; to: 0; duration: 300 }
+    }
+
+    Item { id: ripples; anchors.fill: parent }
+    Item { id: annotations; anchors.fill: parent }
+
+    Component {
+        id: rippleC
+        Rectangle {
+            id: r
+            property color tint: Theme.cyan
+            width: 18; height: 18; radius: 9
+            color: "transparent"
+            border.width: 3
+            border.color: tint
+            ParallelAnimation {
+                running: true
+                ScaleAnimator { target: r; from: 0.6; to: 3.2; duration: 480; easing.type: Easing.OutCubic }
+                OpacityAnimator { target: r; from: 1; to: 0; duration: 480; easing.type: Easing.OutQuad }
+                onFinished: r.destroy()
+            }
+        }
+    }
+
+    Component {
+        id: shapeC
+        Item {
+            id: sh
+            property var d: ({})
+            property real life: 6
+            property color col: d.color ? d.color : Theme.cyan
+            anchors.fill: parent
+            opacity: 0
+            OpacityAnimator on opacity { from: 0; to: 1; duration: 160 }
+            Timer { interval: sh.life * 1000; running: true; onTriggered: sh.destroy() }
+            Component.onCompleted: ov.annCount++
+            Component.onDestruction: ov.annCount--
+
+            Rectangle {   // box / highlight
+                visible: sh.d.kind === "box" || sh.d.kind === "highlight"
+                x: sh.d.x || 0; y: sh.d.y || 0
+                width: sh.d.w || 80; height: sh.d.h || 40
+                radius: 8
+                color: sh.d.kind === "highlight" ? Qt.rgba(sh.col.r, sh.col.g, sh.col.b, 0.18) : "transparent"
+                border.width: sh.d.kind === "box" ? 3 : 0
+                border.color: sh.col
+            }
+            Rectangle {   // circle (x,y = centre)
+                visible: sh.d.kind === "circle"
+                width: sh.d.w || 64; height: width; radius: width / 2
+                x: (sh.d.x || 0) - width / 2; y: (sh.d.y || 0) - height / 2
+                color: "transparent"; border.width: 3; border.color: sh.col
+                SequentialAnimation on scale {
+                    loops: Animation.Infinite; running: sh.d.kind === "circle"
+                    ScaleAnimator { from: 1; to: 1.12; duration: 600; easing.type: Easing.InOutSine }
+                    ScaleAnimator { from: 1.12; to: 1; duration: 600; easing.type: Easing.InOutSine }
+                }
+            }
+            Shape {       // arrow
+                id: arrowShape
+                visible: sh.d.kind === "arrow"
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                property real ang: Math.atan2((sh.d.y2 || 0) - (sh.d.y || 0), (sh.d.x2 || 0) - (sh.d.x || 0))
+                ShapePath {
+                    strokeColor: sh.col; strokeWidth: 4; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                    startX: sh.d.x || 0; startY: sh.d.y || 0
+                    PathLine { x: sh.d.x2 || 0; y: sh.d.y2 || 0 }
+                }
+                ShapePath {
+                    strokeColor: sh.col; strokeWidth: 4; fillColor: sh.col; joinStyle: ShapePath.RoundJoin
+                    startX: (sh.d.x2 || 0) - 18 * Math.cos(arrowShape.ang - 0.45); startY: (sh.d.y2 || 0) - 18 * Math.sin(arrowShape.ang - 0.45)
+                    PathLine { x: sh.d.x2 || 0; y: sh.d.y2 || 0 }
+                    PathLine { x: (sh.d.x2 || 0) - 18 * Math.cos(arrowShape.ang + 0.45); y: (sh.d.y2 || 0) - 18 * Math.sin(arrowShape.ang + 0.45) }
+                }
+            }
+            Rectangle {   // label (also shown for any shape with text)
+                visible: (sh.d.text || "") !== ""
+                x: (sh.d.kind === "arrow" ? (sh.d.x || 0) : (sh.d.kind === "circle" ? (sh.d.x || 0) + (sh.d.w || 64) / 2 + 8 : (sh.d.x || 0)))
+                y: (sh.d.kind === "box" || sh.d.kind === "highlight") ? (sh.d.y || 0) - height - 8 : (sh.d.y || 0) - height / 2
+                width: Math.min(360, lt.implicitWidth + 24); height: lt.implicitHeight + 14; radius: 10
+                color: Qt.rgba(0.043, 0.059, 0.102, 0.94)
+                border.color: sh.col
+                Text { id: lt; anchors.centerIn: parent; width: parent.width - 24; wrapMode: Text.Wrap
+                       text: sh.d.text || ""; color: Theme.text; font.pixelSize: 14 }
+            }
+        }
+    }
+
+    Connections {
+        target: app
+        function onOverlayEvent(kind, x, y, detail) {
+            if (x >= 0) { ghost.gx = x; ghost.gy = y }
+            if (kind === "target") {
+                target.flash(x, y)
+            } else if (kind.indexOf("click") >= 0 || kind === "drag" || kind === "mouse_down") {
+                var r = rippleC.createObject(ripples, { tint: kind === "right_click" ? Theme.violet : Theme.cyan })
+                r.x = x - r.width / 2; r.y = y - r.height / 2
+            } else if (kind === "type") {
+                caption.show("⌨  " + detail)
+            } else if (kind === "key") {
+                caption.show("⌨  " + detail)
+            }
+        }
+        function onAnnotationsAdded(shapes, duration, clear) {
+            if (clear) for (var i = annotations.children.length - 1; i >= 0; i--) annotations.children[i].destroy()
+            for (var j = 0; j < shapes.length; j++)
+                shapeC.createObject(annotations, { d: shapes[j], life: duration })
+        }
+    }
+}

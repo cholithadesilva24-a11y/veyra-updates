@@ -1,0 +1,47 @@
+import QtQuick
+import "."
+
+// Round icon button with hover/press feedback.
+Item {
+    id: root
+    property string icon: ""
+    property int size: 34
+    property int iconSize: 16
+    property bool filled: false
+    property color fill: Theme.surface2
+    property bool danger: false
+    property string tip: ""
+    signal clicked()
+    signal pressed()
+    signal released()
+    width: size; height: size
+
+    Rectangle {
+        id: bgRect
+        anchors.fill: parent
+        radius: width / 2
+        color: root.danger ? Theme.bad : root.filled ? root.fill
+             : (ma.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+        scale: ma.pressed ? 0.92 : 1.0
+        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
+        Behavior on color { ColorAnimation { duration: 120 } }
+    }
+    Image {
+        anchors.centerIn: parent
+        source: root.icon ? "icons/" + root.icon + ".svg" : ""
+        sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
+        width: root.iconSize; height: root.iconSize
+        smooth: true
+        opacity: root.enabled ? 1 : 0.35
+    }
+    MouseArea {
+        id: ma
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.clicked()
+        onPressed: root.pressed()
+        onReleased: root.released()
+    }
+    ToolTipLite { text: root.tip; shown: ma.containsMouse && root.tip !== ""; }
+}

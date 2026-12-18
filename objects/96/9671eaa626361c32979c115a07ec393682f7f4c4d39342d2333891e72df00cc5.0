@@ -1,0 +1,22 @@
+import QtQuick
+import "."
+
+// Lightweight tooltip that never steals focus.
+Rectangle {
+    id: tt
+    property string text: ""
+    property bool shown: false
+    visible: opacity > 0
+    opacity: shown ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 120 } }
+    z: 100
+    color: Theme.surface2
+    border.color: Theme.stroke
+    radius: 8
+    width: label.implicitWidth + 16
+    height: label.implicitHeight + 10
+    anchors.top: parent.bottom
+    anchors.topMargin: 6
+    anchors.horizontalCenter: parent.horizontalCenter
+    Text { id: label; anchors.centerIn: parent; text: tt.text; color: Theme.text; font.pixelSize: 11 }
+}

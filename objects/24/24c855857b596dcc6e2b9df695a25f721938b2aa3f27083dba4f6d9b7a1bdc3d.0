@@ -1,0 +1,76 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Window
+import "."
+
+// Compact control pill shown at the top of the screen while Veyra is in control.
+// It dodges to the bottom if the AI needs to click where it sits.
+Window {
+    id: pill
+    width: 460
+    height: 64 + (confirm.open ? confirm.height + 8 : 0)
+    color: "transparent"
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+    property bool running: app.state === "running" || app.state === "paused" || app.state === "stopping"
+    property bool atBottom: false
+    visible: running || confirm.open
+
+    x: Screen.virtualX + (Screen.width - width) / 2
+    y: atBottom ? Screen.virtualY + Screen.height - height - 64 : Screen.virtualY + 14
+    Behavior on y { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+    onRunningChanged: if (!running) atBottom = false
+    onYChanged: app.setPillRect(x - Screen.virtualX, y - Screen.virtualY, width, height)
+    onVisibleChanged: if (visible) app.setPillRect(x - Screen.virtualX, y - Screen.virtualY, width, height)
+    Component.onCompleted: app.registerWindow("pill", pill)
+
+    Connections {
+        target: app
+        function onPillDodge(bottom) { pill.atBottom = !pill.atBottom }
+    }
+
+    Rectangle {
+        id: body
+        width: parent.width
+        height: 56
+        radius: 28
+        color: Qt.rgba(0.043, 0.059, 0.102, 0.94)
+        border.color: app.state === "paused" ? Theme.warn : Qt.rgba(0.49, 0.36, 1, 0.55)
+        border.width: 1
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 14; anchors.rightMargin: 8
+            spacing: 10
+            Orb { size: 26; active: pill.running; paused: app.state === "paused" }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                Text {
+                    Layout.fillWidth: true
+                    text: app.state === "paused" ? "Paused, you have control" : (app.statusText || "Working")
+                    color: Theme.text; font.pixelSize: 13; font.weight: Font.Medium; elide: Text.ElideRight
+                }
+                Text {
+                    text: app.state === "paused" ? "Click Resume when ready" : "Move the mouse to take over · Esc Esc to stop"
+                    color: Theme.textFaint; font.pixelSize: 11
+                }
+            }
+            IconButton {
+                icon: app.state === "paused" ? "play" : "pause"
+                size: 38; filled: true
+                tip: app.state === "paused" ? "Resume" : "Pause"
+                onClicked: app.state === "paused" ? app.resume() : app.pause()
+            }
+            IconButton { icon: "stop"; size: 38; danger: true; tip: "Stop"; onClicked: app.stop() }
+        }
+    }
+
+    ConfirmSheet {
+        id: confirm
+        compact: true
+        width: parent.width
+        height: 150
+        y: 64
+    }
+}

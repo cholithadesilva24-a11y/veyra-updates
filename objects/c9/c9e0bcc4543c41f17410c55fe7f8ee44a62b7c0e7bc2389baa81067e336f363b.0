@@ -1,0 +1,56 @@
+import QtQuick
+import QtQuick.Layouts
+import "."
+
+// One line of the conversation. role: user | assistant | progress | system | error
+Item {
+    id: b
+    property string role: "assistant"
+    property string text: ""
+    readonly property bool isUser: role === "user"
+    readonly property bool isMinor: role === "progress" || role === "system"
+    height: isMinor ? minor.implicitHeight + 4 : bubble.height
+
+    Row {
+        id: minor
+        visible: b.isMinor
+        spacing: 8
+        x: 6
+        width: b.width - 12
+        Rectangle {
+            width: 6; height: 6; radius: 3; y: 6
+            color: b.role === "system" ? Theme.textFaint : Theme.cyan
+        }
+        Text {
+            width: parent.width - 14
+            text: b.text
+            color: b.role === "system" ? Theme.textFaint : Theme.textDim
+            font.pixelSize: 12
+            font.italic: b.role === "progress"
+            wrapMode: Text.Wrap
+        }
+    }
+
+    Rectangle {
+        id: bubble
+        visible: !b.isMinor
+        x: b.isUser ? b.width - width : 0
+        width: Math.min(b.width * 0.86, Math.ceil(label.implicitWidth) + 30)
+        height: label.implicitHeight + 20
+        radius: 16
+        color: b.role === "error" ? Qt.rgba(0.97, 0.44, 0.44, 0.14) : (b.isUser ? "transparent" : Theme.surface)
+        border.color: b.role === "error" ? Qt.rgba(0.97, 0.44, 0.44, 0.5) : (b.isUser ? "transparent" : Theme.stroke)
+        gradient: b.isUser ? Theme.accent : null
+        Text {
+            id: label
+            x: 14; y: 10
+            width: bubble.width - 28
+            text: b.text
+            color: b.isUser ? "white" : Theme.text
+            font.pixelSize: 13
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            lineHeight: 1.15
+        }
+    }
+}

@@ -1,0 +1,227 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import "."
+
+// Slide-in settings page. Edits a copy and saves it in one go.
+Rectangle {
+    id: sheet
+    property bool open: false
+    property var v: JSON.parse(JSON.stringify(app.settings))
+    signal closed()
+    color: Theme.bg
+    radius: 22
+    z: 40
+    visible: x < width
+    x: open ? 0 : width + 20
+    Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+    onOpenChanged: if (open) v = JSON.parse(JSON.stringify(app.settings))
+    function set(k, val) { var c = v; c[k] = val; v = c }
+    function profileIndex() {
+        for (var i = 0; i < app.profiles.length; i++) if (app.profiles[i].key === v.model_profile) return i
+        return 0
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+        RowLayout {
+            Layout.fillWidth: true; Layout.preferredHeight: 58
+            Layout.leftMargin: 8; Layout.rightMargin: 14
+            IconButton { icon: "back"; onClicked: sheet.closed() }
+            Text { text: "Settings"; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; Layout.fillWidth: true }
+            PillButton { label: "Save"; primary: true; onClicked: { app.saveSettings(sheet.v); sheet.closed() } }
+        }
+
+        Flickable {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            contentHeight: col.implicitHeight + 24
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { width: 6 }
+
+            ColumnLayout {
+                id: col
+                width: parent.width - 32
+                x: 16
+                spacing: 10
+
+                SectionTitle { text: "AI model (runs on this PC)" }
+                ComboBox {
+                    id: profileBox
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    model: app.profiles
+                    textRole: "label"
+                    currentIndex: sheet.profileIndex()
+                    onActivated: (i) => sheet.set("model_profile", app.profiles[i].key)
+                    background: Rectangle { radius: 12; color: Theme.surface; border.color: profileBox.activeFocus ? Theme.violet : Theme.stroke }
+                    contentItem: Text { leftPadding: 14; text: profileBox.displayText; color: Theme.text; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                    indicator: Text { x: profileBox.width - width - 14; anchors.verticalCenter: parent.verticalCenter; text: "▾"; color: Theme.textDim; font.pixelSize: 14 }
+                    delegate: ItemDelegate {
+                        width: profileBox.width
+                        contentItem: Text { text: modelData.label; color: Theme.text; font.pixelSize: 13 }
+                        background: Rectangle { color: highlighted ? Theme.surface2 : Theme.surface }
+                        highlighted: profileBox.highlightedIndex === index
+                    }
+                    popup.background: Rectangle { radius: 12; color: Theme.surface; border.color: Theme.stroke }
+                }
+                Text {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap
+                    text: app.profiles[profileBox.currentIndex] ? app.profiles[profileBox.currentIndex].note : ""
+                    color: Theme.textDim; font.pixelSize: 11
+                }
+                ColumnLayout {
+                    visible: sheet.v.model_profile === "custom"
+                    Layout.fillWidth: true; spacing: 6
+                    FieldRow { label: "Server address"; value: sheet.v.custom_url || ""; placeholder: "http://127.0.0.1:11434"; onEdited: (t) => sheet.set("custom_url", t) }
+                    FieldRow { label: "Model name"; value: sheet.v.custom_model || ""; placeholder: "qwen3-vl:4b"; onEdited: (t) => sheet.set("custom_model", t) }
+                    ToggleRow { label: "Model answers in pixels (not 0-1000)"; checked: sheet.v.custom_coords === "pixels"; onToggled: (c) => sheet.set("custom_coords", c ? "pixels" : "norm1000") }
+                }
+                ToggleRow { label: "Numbered marks on buttons and fields"; hint: "Exact clicks using Windows UI Automation"; checked: !!sheet.v.use_marks; onToggled: (c) => sheet.set("use_marks", c) }
+                ToggleRow { label: "PC skills (files, apps, settings)"; hint: "Open, find and read files, brightness, volume, Wi-Fi..."; checked: !!sheet.v.pc_skills; onToggled: (c) => sheet.set("pc_skills", c) }
+                ToggleRow { label: "Instant commands"; hint: "Time, volume, brightness, open X... answered without waiting for the AI"; checked: !!sheet.v.instant_commands; onToggled: (c) => sheet.set("instant_commands", c) }
+                ToggleRow { label: "Remember tasks that worked"; hint: "Repeats them in a second or two next time"; checked: !!sheet.v.remember_tasks; onToggled: (c) => sheet.set("remember_tasks", c) }
+                ToggleRow { label: "Start acting while the AI is still writing"; hint: "Saves time on every step"; checked: !!sheet.v.early_actions; onToggled: (c) => sheet.set("early_actions", c) }
+                ToggleRow { label: "Precise clicking (zoomed second look)"; hint: "More accurate, about 0.4 s slower per click"; checked: !!sheet.v.precise_clicks; onToggled: (c) => sheet.set("precise_clicks", c) }
+                ChoiceRow { label: "Screen detail sent to the AI"; options: app.choices.vision_quality; value: sheet.v.vision_quality; onPicked: (o) => sheet.set("vision_quality", o) }
+
+                SectionTitle { text: "Control" }
+                ChoiceRow { label: "Cursor speed"; options: app.choices.cursor_speed; value: sheet.v.cursor_speed; onPicked: (o) => sheet.set("cursor_speed", o) }
+                ToggleRow { label: "Ask before risky steps"; hint: "Sending, deleting, buying, running commands"; checked: !!sheet.v.confirm_risky; onToggled: (c) => sheet.set("confirm_risky", c) }
+                ToggleRow { label: "Hide this panel while Veyra works"; checked: !!sheet.v.minimize_during_runs; onToggled: (c) => sheet.set("minimize_during_runs", c) }
+                ToggleRow { label: "Glowing screen edge while in control"; checked: !!sheet.v.show_border; onToggled: (c) => sheet.set("show_border", c) }
+                ToggleRow { label: "Keep Veyra out of its own screenshots"; checked: !!sheet.v.hide_from_capture; onToggled: (c) => sheet.set("hide_from_capture", c) }
+
+                SectionTitle { text: "Voice" }
+                ToggleRow { label: "Voice input"; hint: "Hold Ctrl+Space or the mic button"; checked: !!sheet.v.voice_enabled; onToggled: (c) => sheet.set("voice_enabled", c) }
+                ToggleRow { label: "Hands-free (always listening)"; checked: !!sheet.v.hands_free; onToggled: (c) => sheet.set("hands_free", c) }
+                ToggleRow { label: "Only act when I say \"Veyra\""; hint: "Hands-free ignores other talk in the room"; checked: !!sheet.v.wake_word; onToggled: (c) => sheet.set("wake_word", c) }
+                ChoiceRow { label: "Speech model"; options: app.choices.whisper_model; value: sheet.v.whisper_model; onPicked: (o) => sheet.set("whisper_model", o) }
+                ChoiceRow { label: "Speech runs on"; options: app.choices.whisper_device; value: sheet.v.whisper_device; onPicked: (o) => sheet.set("whisper_device", o) }
+                ToggleRow { label: "Load speech at startup"; hint: "First voice command is instant"; checked: !!sheet.v.voice_preload; onToggled: (c) => sheet.set("voice_preload", c) }
+                ToggleRow { label: "Speak replies aloud"; checked: !!sheet.v.speak_replies; onToggled: (c) => sheet.set("speak_replies", c) }
+                Text {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.textDim; font.pixelSize: 11
+                    text: app.voiceStatus
+                }
+
+                SectionTitle { text: "Advanced" }
+                SpinRow { label: "Max steps per task"; value: sheet.v.max_steps || 60; from: 5; to: 300; onChanged2: (n) => sheet.set("max_steps", n) }
+                SpinRow { label: "Capture rate (fps)"; value: sheet.v.capture_fps || 60; from: 10; to: 240; onChanged2: (n) => sheet.set("capture_fps", n) }
+                ToggleRow { label: "Update automatically"; hint: "Downloads only what changed; applies when you restart"; checked: !!sheet.v.auto_update; onToggled: (c) => sheet.set("auto_update", c) }
+                ToggleRow { label: "Keep a text log of actions"; hint: "Saved in Documents\\Veyra"; checked: !!sheet.v.action_log; onToggled: (c) => sheet.set("action_log", c) }
+                RowLayout {
+                    spacing: 8
+                    PillButton { label: "Restart AI engine"; onClicked: app.restartEngine() }
+                    PillButton { label: "Open data folder"; onClicked: app.openDataFolder() }
+                }
+                Text {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap
+                    color: Theme.textFaint; font.pixelSize: 11
+                    text: "Capture " + (app.stats.capture_backend || "") + " at " + (app.stats.capture_fps || 0) + " fps"
+                          + (app.stats.tok_s ? ", model " + app.stats.tok_s + " tok/s" : "")
+                          + ". Veyra runs fully offline after the first download. Nothing you see or say leaves this PC."
+                }
+            }
+        }
+    }
+
+    // ---- small row components ----
+    component SectionTitle: Text {
+        Layout.topMargin: 10
+        color: Theme.cyan; font.pixelSize: 11; font.weight: Font.DemiBold; font.capitalization: Font.AllUppercase
+        font.letterSpacing: 0.8
+    }
+    component ToggleRow: RowLayout {
+        id: tr
+        property string label
+        property string hint: ""
+        property bool checked
+        signal toggled(bool c)
+        Layout.fillWidth: true
+        ColumnLayout {
+            Layout.fillWidth: true; spacing: 1
+            Text { text: tr.label; color: Theme.text; font.pixelSize: 13; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Text { visible: tr.hint !== ""; text: tr.hint; color: Theme.textFaint; font.pixelSize: 11 }
+        }
+        Switch {
+            id: sw
+            checked: tr.checked
+            onToggled: tr.toggled(checked)
+            indicator: Rectangle {
+                implicitWidth: 42; implicitHeight: 24; radius: 12
+                x: sw.leftPadding; y: parent.height / 2 - height / 2
+                color: sw.checked ? "transparent" : Theme.surface2
+                gradient: sw.checked ? Theme.accent : null
+                border.color: sw.checked ? "transparent" : Theme.stroke
+                Rectangle {
+                    width: 18; height: 18; radius: 9; y: 3
+                    x: sw.checked ? parent.width - width - 3 : 3
+                    color: "white"
+                    Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                }
+            }
+        }
+    }
+    component ChoiceRow: ColumnLayout {
+        id: cr
+        property string label
+        property var options: []
+        property string value
+        signal picked(string o)
+        Layout.fillWidth: true; spacing: 6
+        Text { text: cr.label; color: Theme.text; font.pixelSize: 13 }
+        Flow {
+            Layout.fillWidth: true; spacing: 6
+            Repeater {
+                model: cr.options
+                delegate: Rectangle {
+                    height: 28; width: ct.implicitWidth + 20; radius: 14
+                    color: modelData === cr.value ? "transparent" : Theme.surface
+                    gradient: modelData === cr.value ? Theme.accent : null
+                    border.color: modelData === cr.value ? "transparent" : Theme.stroke
+                    Text { id: ct; anchors.centerIn: parent; text: modelData; color: Theme.text; font.pixelSize: 12 }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: cr.picked(modelData) }
+                }
+            }
+        }
+    }
+    component FieldRow: ColumnLayout {
+        id: fr
+        property string label
+        property string value
+        property string placeholder
+        signal edited(string t)
+        Layout.fillWidth: true; spacing: 4
+        Text { text: fr.label; color: Theme.textDim; font.pixelSize: 12 }
+        TextField {
+            Layout.fillWidth: true
+            text: fr.value; placeholderText: fr.placeholder
+            color: Theme.text; placeholderTextColor: Theme.textFaint
+            background: Rectangle { radius: 10; color: Theme.surface; border.color: Theme.stroke }
+            onTextEdited: fr.edited(text)
+        }
+    }
+    component SpinRow: RowLayout {
+        id: sr
+        property string label
+        property int value
+        property int from
+        property int to
+        signal changed2(int n)
+        Layout.fillWidth: true
+        Text { text: sr.label; color: Theme.text; font.pixelSize: 13; Layout.fillWidth: true }
+        SpinBox {
+            id: sb
+            from: sr.from; to: sr.to; value: sr.value; editable: true
+            onValueModified: sr.changed2(value)
+            implicitWidth: 120
+            background: Rectangle { radius: 10; color: Theme.surface; border.color: Theme.stroke }
+            contentItem: TextInput { text: sb.textFromValue(sb.value, sb.locale); color: Theme.text; horizontalAlignment: Qt.AlignHCenter; verticalAlignment: Qt.AlignVCenter; readOnly: !sb.editable; validator: sb.validator; font.pixelSize: 13 }
+            up.indicator: Text { x: sb.width - width - 8; anchors.verticalCenter: parent.verticalCenter; text: "+"; color: Theme.text; font.pixelSize: 16 }
+            down.indicator: Text { x: 8; anchors.verticalCenter: parent.verticalCenter; text: "−"; color: Theme.text; font.pixelSize: 16 }
+        }
+    }
+}
