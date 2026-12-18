@@ -1,0 +1,394 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import QtQuick.Window
+import "."
+
+// Veyra's main panel: a floating, frameless glass card with chat and composer.
+Window {
+    id: win
+    width: 440
+    height: 660
+    minimumWidth: 360
+    minimumHeight: 420
+    visible: true
+    color: "transparent"
+    title: "Veyra"
+    flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowMinimizeButtonHint | (pinned ? Qt.WindowStaysOnTopHint : 0)
+
+    property bool pinned: true
+    property bool running: app.state === "running" || app.state === "paused" || app.state === "stopping"
+    property bool showSettings: false
+
+    Component.onCompleted: {
+        app.registerWindow("panel", win)
+        x = Screen.virtualX + Screen.width - width - 28
+        y = Screen.virtualY + Screen.height - height - 72
+    }
+
+    // Hide the panel while Veyra drives the PC, so it never covers what the AI clicks.
+    onRunningChanged: {
+        if (running && app.settings.minimize_during_runs !== false) win.showMinimized()
+    }
+    Connections {
+        target: app
+        function onShowPanel() { win.showNormal(); win.raise(); win.requestActivate(); input.forceActiveFocus() }
+        function onMessageAdded(role, text) {
+            chat.append({ role: role, text: text })
+            list.positionViewAtEnd()
+        }
+        function onToast(text) { toast.show(text) }
+        function onTranscriptReady(text) { input.text = "" }
+    }
+
+    ListModel { id: chat }
+
+    Rectangle {
+        id: card
+        anchors.fill: parent
+        anchors.margins: 8
+        radius: 22
+        color: Theme.bg
+        border.color: Theme.stroke
+        border.width: 1
+        clip: true
+
+        // soft accent glow in the corner
+        Rectangle {
+            width: 360; height: 360; radius: 180
+            x: parent.width - 200; y: -220
+            color: Theme.violet
+            opacity: 0.10
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            // ---------- header ----------
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 58
+                MouseArea {  // drag the frameless window
+                    anchors.fill: parent
+                    onPressed: win.startSystemMove()
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 10
+                    spacing: 10
+                    Image {
+                        source: "icons/logo.svg"
+                        sourceSize: Qt.size(64, 64)
+                        Layout.preferredWidth: 30; Layout.preferredHeight: 30
+                    }
+                    ColumnLayout {
+                        spacing: 0
+                        Text { text: "Veyra"; color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold }
+                        RowLayout {
+                            spacing: 6
+                            Rectangle {
+                                width: 7; height: 7; radius: 4
+                                color: app.engineReady ? Theme.good : (app.engineStatus.indexOf("error") >= 0 ? Theme.bad : Theme.warn)
+                            }
+                            Text {
+                                text: app.engineStatus
+                                color: Theme.textDim; font.pixelSize: 11
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: 170
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    // LIVE: keep watching the screen and listening until switched off (or "Veyra, stop")
+                    Rectangle {
+                        id: liveChip
+                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: liveRow.implicitWidth + 18
+                        radius: 13
+                        color: app.live ? Qt.rgba(0.94, 0.27, 0.35, 0.18) : Theme.surface
+                        border.color: app.live ? Theme.bad : Theme.stroke
+                        RowLayout {
+                            id: liveRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Rectangle {
+                                width: 8; height: 8; radius: 4
+                                color: app.live ? Theme.bad : Theme.textFaint
+                                SequentialAnimation on opacity {
+                                    running: app.live; loops: Animation.Infinite
+                                    OpacityAnimator { from: 1; to: 0.25; duration: 700 }
+                                    OpacityAnimator { from: 0.25; to: 1; duration: 700 }
+                                }
+                            }
+                            Text { text: "Live"; color: app.live ? Theme.text : Theme.textDim; font.pixelSize: 12; font.weight: Font.DemiBold }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            hoverEnabled: true
+                            onClicked: app.setLive(!app.live)
+                            ToolTipLite { shown: parent.containsMouse; text: app.live ? "Stop live mode" : "Live: watch the screen and listen until you say stop" }
+                        }
+                    }
+                    IconButton { icon: "plus"; tip: "New conversation"; onClicked: { chat.clear(); app.newSession() } }
+                    IconButton { icon: "settings"; tip: "Settings"; onClicked: win.showSettings = true }
+                    IconButton { icon: "minimize"; tip: "Minimize (Ctrl+Alt+Space brings it back)"; onClicked: win.showMinimized() }
+                    IconButton { icon: "close"; tip: "Quit"; onClicked: Qt.quit() }
+                }
+            }
+
+            // ---------- first-run engine progress ----------
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16; Layout.rightMargin: 16
+                Layout.preferredHeight: app.engineReady ? 0 : (engineFailed ? 84 : 54)
+                id: engineCard
+                property bool engineFailed: app.engineStatus.indexOf("error") >= 0
+                visible: !app.engineReady
+                radius: 12
+                color: Theme.surface
+                border.color: Theme.stroke
+                ColumnLayout {
+                    anchors.fill: parent; anchors.margins: 10; spacing: 6
+                    Text { text: app.engineStatus; color: Theme.text; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Rectangle {
+                        Layout.fillWidth: true; height: 5; radius: 3; color: Theme.surface2
+                        Rectangle {
+                            height: parent.height; radius: 3
+                            width: Math.max(8, parent.width * app.engineProgress)
+                            gradient: Theme.accent
+                            Behavior on width { NumberAnimation { duration: 250 } }
+                        }
+                    }
+                    RowLayout {
+                        visible: engineCard.engineFailed
+                        spacing: 8
+                        Repeater {
+                            model: [["Retry", function() { app.restartEngine() }],
+                                    ["Open logs", function() { app.openLogsFolder() }]]
+                            Rectangle {
+                                required property var modelData
+                                width: lbl.implicitWidth + 20; height: 24; radius: 8
+                                color: ma.containsMouse ? Theme.surface2 : "transparent"
+                                border.color: Theme.stroke
+                                Text { id: lbl; anchors.centerIn: parent; text: parent.modelData[0]; color: Theme.text; font.pixelSize: 12 }
+                                MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor; onClicked: parent.modelData[1]() }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- conversation ----------
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                Column {  // empty state
+                    anchors.centerIn: parent
+                    spacing: 14
+                    visible: chat.count === 0
+                    width: parent.width - 48
+                    Orb { anchors.horizontalCenter: parent.horizontalCenter; size: 54; active: true }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "What should I do on your PC?"
+                        color: Theme.text; font.pixelSize: 18; font.weight: Font.DemiBold
+                    }
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: "Type or hold Ctrl+Space to talk. Move your mouse to take over, press Esc twice to stop. Everything runs on this PC."
+                        color: Theme.textDim; font.pixelSize: 12
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: 8
+                        Repeater {
+                            model: ["Open Notepad and write a short poem", "Turn on Night light", "Search YouTube for lo-fi music", "Show me where the Wi-Fi settings are"]
+                            delegate: Rectangle {
+                                radius: 14
+                                color: chipMa.containsMouse ? Theme.surface2 : Theme.surface
+                                border.color: Theme.stroke
+                                height: 30
+                                width: chipText.implicitWidth + 22
+                                Text { id: chipText; anchors.centerIn: parent; text: modelData; color: Theme.textDim; font.pixelSize: 12 }
+                                MouseArea { id: chipMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { input.text = modelData; input.forceActiveFocus() } }
+                            }
+                        }
+                    }
+                }
+
+                ListView {
+                    id: list
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    model: chat
+                    spacing: 8
+                    clip: true
+                    cacheBuffer: 2000
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 6 }
+                    delegate: ChatBubble { width: list.width; role: model.role; text: model.text }
+                    add: Transition {
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180 }
+                            NumberAnimation { property: "y"; from: list.contentHeight; duration: 180; easing.type: Easing.OutCubic }
+                        }
+                    }
+                }
+            }
+
+            // ---------- live status ----------
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: win.running ? 30 : 0
+                clip: true
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 160 } }
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 18; anchors.rightMargin: 18
+                    spacing: 8
+                    Orb { size: 14; active: win.running; paused: app.state === "paused" }
+                    Text {
+                        Layout.fillWidth: true
+                        text: app.state === "paused" ? "Paused. You have control." : (app.statusText || "Working")
+                        color: Theme.textDim; font.pixelSize: 12; elide: Text.ElideRight
+                    }
+                    Text {
+                        text: app.stats.tok_s ? app.stats.tok_s + " tok/s" : ""
+                        color: Theme.textFaint; font.pixelSize: 11
+                    }
+                }
+            }
+
+            // ---------- composer ----------
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.margins: 12
+                Layout.preferredHeight: Math.min(150, Math.max(52, input.contentHeight + 26))
+                radius: 18
+                color: Theme.surface
+                border.color: input.activeFocus ? Qt.rgba(0.49, 0.36, 1, 0.7) : Theme.stroke
+                Behavior on border.color { ColorAnimation { duration: 150 } }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 14; anchors.rightMargin: 8
+                    spacing: 6
+
+                    ScrollView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        TextArea {
+                            id: input
+                            placeholderText: app.partialText.length ? app.partialText : (app.listening ? "Listening…" : (app.live ? "Live: just talk, or type…" : "Ask Veyra to do something…"))
+                            placeholderTextColor: Theme.textFaint
+                            color: Theme.text
+                            font.pixelSize: 14
+                            wrapMode: TextArea.Wrap
+                            background: null
+                            selectByMouse: true
+                            topPadding: 14; bottomPadding: 10
+                            Keys.onPressed: (e) => {
+                                if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !(e.modifiers & Qt.ShiftModifier)) {
+                                    e.accepted = true
+                                    sendOrStop()
+                                }
+                            }
+                        }
+                    }
+
+                    // mic with live level ring
+                    Item {
+                        Layout.preferredWidth: 38; Layout.preferredHeight: 38
+                        visible: app.settings.voice_enabled
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 38 + app.micLevel * 18; height: width; radius: width / 2
+                            color: Theme.cyan
+                            opacity: app.listening ? 0.25 : 0
+                            Behavior on width { NumberAnimation { duration: 60 } }
+                        }
+                        IconButton {
+                            anchors.centerIn: parent
+                            icon: "mic"; size: 36
+                            filled: app.listening
+                            fill: Theme.blue
+                            tip: "Hold to talk (or hold Ctrl+Space)"
+                            onPressed: app.pushToTalk(true)
+                            onReleased: app.pushToTalk(false)
+                        }
+                    }
+
+                    IconButton {
+                        icon: win.running ? "stop" : "send"
+                        size: 38; iconSize: 16
+                        filled: true
+                        fill: win.running ? Theme.bad : (input.text.trim().length ? Theme.violet : Theme.surface2)
+                        tip: win.running ? "Stop (Esc Esc)" : "Send"
+                        onClicked: sendOrStop()
+                    }
+                }
+            }
+        }
+
+        // update ready banner
+        Rectangle {
+            visible: app.updateReady
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            anchors.margins: 12; anchors.bottomMargin: 84
+            height: 44; radius: 12
+            color: Theme.surface2
+            border.color: Theme.cyan
+            z: 5
+            RowLayout {
+                anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 6
+                Text { text: app.updateText; color: Theme.text; font.pixelSize: 13; Layout.fillWidth: true; elide: Text.ElideRight }
+                Rectangle {
+                    Layout.preferredWidth: 130; Layout.preferredHeight: 32; radius: 9
+                    gradient: Gradient { orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Theme.violet } GradientStop { position: 1; color: Theme.cyan } }
+                    Text { anchors.centerIn: parent; text: "Restart to update"; color: "white"; font.pixelSize: 12; font.weight: Font.DemiBold }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: app.applyUpdate() }
+                }
+            }
+        }
+
+        SettingsSheet {
+            width: parent.width
+            height: parent.height
+            open: win.showSettings
+            onClosed: win.showSettings = false
+        }
+
+        ConfirmSheet { anchors.fill: parent }
+
+        // toast
+        Rectangle {
+            id: toast
+            property alias text: toastText.text
+            function show(t) { text = t; opacity = 1; toastTimer.restart() }
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 64
+            width: toastText.implicitWidth + 24; height: 30; radius: 15
+            color: Theme.surface2; border.color: Theme.stroke
+            opacity: 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
+            Text { id: toastText; anchors.centerIn: parent; color: Theme.text; font.pixelSize: 12 }
+            Timer { id: toastTimer; interval: 2200; onTriggered: toast.opacity = 0 }
+        }
+    }
+
+    function sendOrStop() {
+        if (win.running) { app.stop(); return }
+        if (input.text.trim().length === 0) return
+        app.submit(input.text)
+        input.text = ""
+    }
+}
